@@ -7,13 +7,10 @@ An AI assistant for your WhatsApp number (powered by Google Gemini) with a priva
 - Dashboard: read all chats live, reply yourself, get AI-suggested replies you can copy, edit what the AI knows, see buyers
 - Login with one email + password kept in Vercel environment variables
 
-## Important: how WhatsApp is linked
-
-Vercel cannot hold a "scan QR code" WhatsApp Web session open. The reliable, official way is the
-**WhatsApp Cloud API from Meta** (free to set up). You link your number once in Meta, paste two values
-into the dashboard (Connect WhatsApp page), and you are done.
-Rule of WhatsApp: you can only send free-text replies within 24 hours of the customer's last message.
-That fits this use perfectly (customers write first).
+## Two ways to link WhatsApp
+1. **Scan a QR code / enter a pairing code (no Meta verification needed).** Uses a small always-on helper in the
+   `bridge` folder (see "QR linking" below). This is the easy route if Meta will not verify your business.
+2. **Official Meta Cloud API.** Needs a verified Meta business. Paste the details on the Connect page instead.
 
 ## Step 1: Run it on your computer (optional look-around)
 ```
@@ -61,3 +58,50 @@ number in the last 24h, otherwise just check the Buyers tab).
 - **Inbox**: switch AI off for one chat to take over; use suggested replies.
 - Notes: voice notes and images get a polite "please type your question" reply.
 - Costs: Gemini has a free tier; WhatsApp customer-initiated chats are free for service replies.
+
+---
+
+# QR linking (no Meta verification)
+
+Vercel cannot keep a WhatsApp link open (it shuts programs down between requests), so the link lives in a tiny
+helper called the **bridge** (`bridge` folder). It must run 24/7 on a normal host. Your Vercel dashboard stays exactly as it is
+and shows the QR code.
+
+```
+Customer  <->  WhatsApp  <->  bridge (Railway/VPS)  <->  your Vercel app (AI + dashboard)
+```
+
+## A. Put the bridge online (Railway, about 10 minutes, roughly $5/month)
+1. Push this project to GitHub (you already did).
+2. railway.app, New Project, Deploy from GitHub repo, choose your repo.
+3. Open the new service, Settings, set **Root Directory** to `bridge`.
+4. Variables tab, add:
+   - `BRIDGE_SECRET` = a long random text you invent (keep a copy)
+   - `APP_URL` = your Vercel address, e.g. `https://academicallwhatsappagent.vercel.app` (no slash at the end)
+   - `DATA_DIR` = `/data`
+5. Add a **Volume** to the service and mount it at `/data`. (This keeps your WhatsApp login, so you do not have to scan again after every restart.)
+6. Settings, Networking, **Generate Domain**. Copy that address.
+7. Check it: opening the address in a browser should show `{"ok":true,...}`.
+
+Any VPS works too: `cd bridge && docker build -t bridge . && docker run -d --restart always -p 3001:3001 -v bridge-data:/data -e DATA_DIR=/data -e BRIDGE_SECRET=... -e APP_URL=... bridge`
+
+## B. Tell Vercel about it
+Vercel, Settings, Environment Variables, add `BRIDGE_SECRET` with the **same** secret, then Redeploy.
+(Optional: also add `BRIDGE_URL` with the bridge address. Otherwise you type it on the Connect page.)
+
+## C. Link your number
+1. Dashboard, **WhatsApp**, tab "Scan QR code or use a code".
+2. Enter the bridge address and secret, press Save.
+3. A QR code appears. On the phone: WhatsApp (or WhatsApp Business), Settings, **Linked devices**, **Link a device**, scan it.
+   No camera access? Use "Prefer a code instead", type your number, and enter the 8-character code under
+   Linked devices, Link a device, **Link with phone number instead**.
+4. The page turns green and shows your number. Test by messaging it from another phone.
+
+## Good to know (please read)
+- This uses WhatsApp's linked-devices feature through an **unofficial** library. It is not an approved Meta product, so
+  WhatsApp *can* restrict numbers that behave like spam. Use a number you can afford to risk, only reply to people who
+  message you first (this agent does), never send bulk or promotional messages, and keep replies natural.
+- Open WhatsApp on the phone at least every couple of weeks, or linked devices get logged out.
+- If it is ever logged out, the dashboard shows a new QR code and you scan again.
+- Your sales-line alert and tap-to-chat link work the same, and the 24-hour rule does not apply here.
+- Voice notes and images still get a polite "please type your question" reply.
